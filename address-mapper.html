@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Address Mapper</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f3; color: #1a1a1a; min-height: 100vh; }
+  .container { max-width: 900px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+  .subtitle { font-size: 14px; color: #666; margin-bottom: 24px; }
+  .card { background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .card-title { font-size: 15px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+  label { font-size: 13px; color: #555; display: block; margin-bottom: 4px; }
+  input, select { width: 100%; padding: 9px 11px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; background: #fff; color: #1a1a1a; font-family: inherit; transition: border-color 0.15s; }
+  input:focus, select:focus { outline: none; border-color: #888; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  .field { margin-bottom: 14px; }
+  .field:last-child { margin-bottom: 0; }
+  .tip { font-size: 12px; color: #999; margin-top: 3px; }
+  .refresh-bar { display: flex; align-items: center; gap: 12px; background: #f9f9f7; border: 1px solid #e5e5e5; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; }
+  .refresh-bar label { margin: 0; white-space: nowrap; }
+  .refresh-bar input[type=range] { flex: 1; accent-color: #1a1a1a; }
+  .refresh-bar span { font-size: 13px; font-weight: 600; min-width: 36px; text-align: right; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { padding: 9px 18px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; background: #fff; color: #1a1a1a; font-family: inherit; transition: background 0.15s, opacity 0.15s, transform 0.1s; }
+  button:hover { background: #f5f5f3; }
+  button:active { transform: scale(0.98); }
+  button:disabled { opacity: 0.4; cursor: default; transform: none; }
+  button.primary { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  button.primary:hover { background: #333; }
+  #map { width: 100%; height: 460px; border-radius: 10px; border: 1px solid #e5e5e5; margin-bottom: 16px; }
+  .status-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; min-height: 22px; }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #3B6D11; display: none; flex-shrink: 0; }
+  .live-dot.on { display: block; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.25} }
+  .status-text { font-size: 13px; color: #666; flex: 1; }
+  .status-text.err { color: #A32D2D; }
+  .status-text.ok { color: #3B6D11; }
+  .countdown { font-size: 12px; color: #999; }
+  .pin-list { border: 1px solid #e5e5e5; border-radius: 8px; max-height: 200px; overflow-y: auto; background: #fafaf8; }
+  .pin-item { padding: 8px 12px; border-bottom: 1px solid #f0f0ee; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .pin-item:last-child { border-bottom: none; }
+  .pin-item.new-pin { animation: flashin 2s ease-out; }
+  @keyframes flashin { 0%{background:#d4edda}100%{background:transparent} }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 20px; font-weight: 500; white-space: nowrap; }
+  .badge-ok { background: #EAF3DE; color: #3B6D11; }
+  .badge-new { background: #d4edda; color: #155724; }
+  .badge-err { background: #FCEBEB; color: #A32D2D; }
+  .badge-load { background: #E6F1FB; color: #185FA5; }
+  .pin-count { font-size: 13px; color: #999; margin-left: 6px; font-weight: 400; }
+  .section-label { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📍 Address Mapper</h1>
+  <p class="subtitle">Automatically maps addresses from your Google Sheet</p>
+
+  <div class="card">
+    <p class="card-title">⚙️ Configuration</p>
+    <div class="row">
+      <div class="field">
+        <label>Maps & Geocoding API key</label>
+        <input type="password" id="maps-key" placeholder="AIza..." />
+      </div>
+      <div class="field">
+        <label>Sheets API key</label>
+        <input type="password" id="sheets-key" placeholder="AIza... (can be same key)" />
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>Spreadsheet ID</label>
+        <input type="text" id="sheet-id" placeholder="16vNH2yY0ys8TcZ7gdznEMXDhnCbHgLfNJ1FY0ngyGGk" value="16vNH2yY0ys8TcZ7gdznEMXDhnCbHgLfNJ1FY0ngyGGk" />
+      </div>
+      <div class="field">
+        <label>Sheet / tab name</label>
+        <input type="text" id="sheet-tab" placeholder="Sheet1" value="Sheet1" />
+      </div>
+    </div>
+    <div class="row3">
+      <div class="field">
+        <label>Address column</label>
+        <input type="text" id="addr-col" value="G" maxlength="3" />
+        <p class="tip">Your "Full Address" column</p>
+      </div>
+      <div class="field">
+        <label>Label column (optional)</label>
+        <input type="text" id="label-col" value="B" maxlength="3" />
+        <p class="tip">Shown in pin popup</p>
+      </div>
+      <div class="field">
+        <label>Header row?</label>
+        <select id="has-header">
+          <option value="yes">Yes — skip row 1</option>
+          <option value="no">No — use all rows</option>
+        </select>
+      </div>
+    </div>
+    <div class="refresh-bar">
+      <span>🔄</span>
+      <label for="interval-slider">Auto-refresh every</label>
+      <input type="range" id="interval-slider" min="10" max="120" step="5" value="30" oninput="updateIntervalLabel()" />
+      <span id="interval-label">30s</span>
+    </div>
+    <div class="actions">
+      <button class="primary" id="start-btn" onclick="startLive()">▶ Start Live Map</button>
+      <button id="stop-btn" onclick="stopLive()" disabled>⏸ Pause</button>
+      <button id="clear-btn" onclick="clearAll()">🗑 Clear</button>
+    </div>
+  </div>
+
+  <div class="status-row">
+    <div class="live-dot" id="live-dot"></div>
+    <span class="status-text" id="status"></span>
+    <span class="countdown" id="countdown"></span>
+  </div>
+
+  <div id="map"></div>
+
+  <div id="pin-section" style="display:none">
+    <p class="section-label">Pins <span class="pin-count" id="pin-count"></span></p>
+    <div class="pin-list" id="pin-list"></div>
+  </div>
+</div>
+
+<script>
+let map, mapsApiLoaded = false, mapLoaded = false;
+let markers = {}, knownAddresses = new Set();
+let pollTimer = null, countdownTimer = null, countdownSec = 0, isLive = false;
+const $ = id => document.getElementById(id);
+
+function updateIntervalLabel() {
+  $('interval-label').textContent = $('interval-slider').value + 's';
+}
+
+function setStatus(msg, type = '') {
+  $('status').textContent = msg;
+  $('status').className = 'status-text' + (type ? ' ' + type : '');
+}
+
+function colLetterToIndex(letter) {
+  letter = (letter || 'A').trim().toUpperCase();
+  let n = 0;
+  for (let i = 0; i < letter.length; i++) n = n * 26 + (letter.charCodeAt(i) - 64);
+  return n - 1;
+}
+
+async function loadMapsApi() {
+  if (mapsApiLoaded) return true;
+  const key = $('maps-key').value.trim();
+  if (!key) { setStatus('Please enter your Maps API key.', 'err'); return false; }
+  await new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&callback=_mapsReady`;
+    s.onerror = () => rej(new Error('Failed to load Maps API — check your key.'));
+    window._mapsReady = () => { mapsApiLoaded = true; res(); };
+    document.head.appendChild(s);
+  });
+  return true;
+}
+
+function ensureMap() {
+  if (mapLoaded) return;
+  map = new google.maps.Map($('map'), { center: { lat: 39.5, lng: -98.35 }, zoom: 4, mapTypeControl: false, streetViewControl: false, fullscreenControl: true });
+  mapLoaded = true;
+}
+
+async function fetchSheetData() {
+  const key = $('sheets-key').value.trim() || $('maps-key').value.trim();
+  const sheetId = $('sheet-id').value.trim();
+  const tab = $('sheet-tab').value.trim() || 'Sheet1';
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${encodeURIComponent(tab)}?key=${encodeURIComponent(key)}`;
+  const res = await fetch(url);
+  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error((e.error && e.error.message) || `Sheets API error ${res.status}`); }
+  return (await res.json()).values || [];
+}
+
+async function geocode(address) {
+  const key = $('maps-key').value.trim();
+  const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}&key=${encodeURIComponent(key)}`;
+  const res = await fetch(url);
+  const data = await res.json();
+  if (data.status === 'OK' && data.results.length) return data.results[0].geometry.location;
+  return null;
+}
+
+function addPinToList(address, label, status, isNew) {
+  const existing = $('pin-list').querySelector(`[data-addr="${CSS.escape(address)}"]`);
+  if (existing) return;
+  const item = document.createElement('div');
+  item.className = 'pin-item' + (isNew ? ' new-pin' : '');
+  item.setAttribute('data-addr', address);
+  const badgeClass = status === 'ok' ? (isNew ? 'badge-new' : 'badge-ok') : status === 'err' ? 'badge-err' : 'badge-load';
+  const badgeText = status === 'ok' ? (isNew ? 'new' : 'mapped') : status === 'err' ? 'failed' : 'geocoding';
+  const display = label ? `<strong>${label}</strong> — <span style="color:#999">${address}</span>` : address;
+  item.innerHTML = `<span class="badge ${badgeClass}">${badgeText}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${display}</span>`;
+  $('pin-list').appendChild(item);
+  $('pin-list').scrollTop = $('pin-list').scrollHeight;
+}
+
+function updatePinStatus(address, status, isNew) {
+  const item = $('pin-list').querySelector(`[data-addr="${CSS.escape(address)}"]`);
+  if (!item) return;
+  const badge = item.querySelector('.badge');
+  if (!badge) return;
+  badge.className = 'badge ' + (status === 'ok' ? (isNew ? 'badge-new' : 'badge-ok') : 'badge-err');
+  badge.textContent = status === 'ok' ? (isNew ? 'new' : 'mapped') : 'failed';
+}
+
+function updatePinCount() {
+  const total = Object.keys(markers).length;
+  $('pin-count').textContent = `(${total} pin${total !== 1 ? 's' : ''})`;
+}
+
+async function syncAddresses(isFirstLoad) {
+  const rows = await fetchSheetData();
+  const hasHeader = $('has-header').value === 'yes';
+  const addrIdx = colLetterToIndex($('addr-col').value || 'G');
+  const labelColVal = $('label-col').value.trim();
+  const labelIdx = labelColVal ? colLetterToIndex(labelColVal) : -1;
+  const dataRows = hasHeader ? rows.slice(1) : rows;
+  let newCount = 0;
+  const bounds = new google.maps.LatLngBounds();
+  Object.values(markers).forEach(m => bounds.extend(m.getPosition()));
+
+  for (const row of dataRows) {
+    const address = (row[addrIdx] || '').trim();
+    if (!address || knownAddresses.has(address)) continue;
+    knownAddresses.add(address);
+    newCount++;
+    const label = labelIdx >= 0 ? (row[labelIdx] || '') : '';
+    $('pin-section').style.display = 'block';
+    addPinToList(address, label, 'loading', !isFirstLoad);
+    setStatus(`Geocoding: ${address}`);
+    const loc = await geocode(address);
+    if (loc) {
+      const marker = new google.maps.Marker({ position: loc, map, title: label || address, animation: !isFirstLoad ? google.maps.Animation.DROP : null });
+      const iw = new google.maps.InfoWindow({ content: `<div style="font-size:13px;max-width:200px">${label ? `<strong>${label}</strong><br>` : ''}${address}</div>` });
+      marker.addListener('click', () => iw.open(map, marker));
+      markers[address] = marker;
+      bounds.extend(loc);
+      updatePinStatus(address, 'ok', !isFirstLoad);
+    } else {
+      updatePinStatus(address, 'err', false);
+    }
+    updatePinCount();
+  }
+
+  const total = Object.keys(markers).length;
+  if (total > 0 && !bounds.isEmpty()) { map.fitBounds(bounds); if (total === 1) map.setZoom(14); }
+  if (newCount > 0) setStatus(`${isFirstLoad ? 'Loaded' : 'Updated'} — ${newCount} new address${newCount !== 1 ? 'es' : ''} added.`, 'ok');
+  else if (!isFirstLoad) setStatus('Checked — no new addresses.', '');
+  else setStatus('All addresses loaded.', 'ok');
+}
+
+function startCountdown() {
+  clearInterval(countdownTimer);
+  countdownSec = parseInt($('interval-slider').value);
+  $('countdown').textContent = `next check in ${countdownSec}s`;
+  countdownTimer = setInterval(() => {
+    countdownSec--;
+    $('countdown').textContent = countdownSec <= 0 ? 'checking now...' : `next check in ${countdownSec}s`;
+  }, 1000);
+}
+
+function schedulePoll() {
+  const interval = parseInt($('interval-slider').value) * 1000;
+  pollTimer = setTimeout(async () => {
+    if (!isLive) return;
+    try { await syncAddresses(false); } catch (e) { setStatus('Error: ' + e.message, 'err'); }
+    schedulePoll();
+  }, interval);
+  startCountdown();
+}
+
+async function startLive() {
+  const mapsKey = $('maps-key').value.trim();
+  const sheetId = $('sheet-id').value.trim();
+  if (!mapsKey || !sheetId) { setStatus('Please enter your API key and Spreadsheet ID.', 'err'); return; }
+  $('start-btn').disabled = true;
+  $('stop-btn').disabled = false;
+  $('interval-slider').disabled = true;
+  $('live-dot').classList.add('on');
+  isLive = true;
+  try {
+    setStatus('Loading Maps API...');
+    await loadMapsApi();
+    ensureMap();
+    setStatus('Loading addresses...');
+    await syncAddresses(true);
+    schedulePoll();
+  } catch (e) {
+    setStatus('Error: ' + e.message, 'err');
+    stopLive();
+  }
+}
+
+function stopLive() {
+  isLive = false;
+  clearTimeout(pollTimer);
+  clearInterval(countdownTimer);
+  $('start-btn').disabled = false;
+  $('stop-btn').disabled = true;
+  $('interval-slider').disabled = false;
+  $('live-dot').classList.remove('on');
+  $('countdown').textContent = '';
+  if (Object.keys(markers).length > 0) setStatus('Paused. Click Start to resume.', '');
+}
+
+function clearAll() {
+  stopLive();
+  Object.values(markers).forEach(m => m.setMap(null));
+  markers = {}; knownAddresses.clear();
+  $('pin-list').innerHTML = '';
+  $('pin-section').style.display = 'none';
+  $('pin-count').textContent = '';
+  setStatus('');
+  if (mapLoaded) {
+    map = null; mapLoaded = false; mapsApiLoaded = false;
+    $('map').innerHTML = '';
+  }
+}
+</script>
+</body>
+</html>
